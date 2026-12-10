@@ -57,7 +57,7 @@ def update_copy(path, layer_name, audit):
             )
         for link in change.itertuples(index=False):
             feature = layer.GetFeature(link.object_id)
-            if feature is None or feature["GlobalID"] != link.at_id:
+            if feature is None or feature["ROADSEGID"] != link.at_id:
                 raise ValueError(f"Source key changed for {link.at_id}.")
             feature.SetField("Func_Class", int(link.final_class))
             if layer.SetFeature(feature) != ogr.OGRERR_NONE:
@@ -88,7 +88,7 @@ def verify_network(source, output, layer_name, audit):
                 zip(final.index, final.itertuples(index=False, name=None), strict=True)
             )
             for old, new in zip(old_layer, new_layer, strict=True):
-                at_id = old["GlobalID"]
+                at_id = old["ROADSEGID"]
                 before, after = decisions[at_id]
                 old_fields = old.items()
                 if old_fields["Func_Class"] != (
@@ -132,6 +132,7 @@ def write_review_layers(target, inputs, run):
     # ObjectID as text so a 64-bit identifier can be retained exactly.
     audit = run.audit.astype(
         {
+            "at_id": "Int32",
             "original_class": "Int32",
             "proposed_class": "Int32",
             "final_class": "Int32",
@@ -155,7 +156,7 @@ def write_review_layers(target, inputs, run):
             "flags",
         ],
     ]
-    geometry = inputs.at.set_index("GlobalID").geometry.reindex(review.at_id).to_numpy()
+    geometry = inputs.at.set_index("ROADSEGID").geometry.reindex(review.at_id).to_numpy()
     if len(review):
         pyogrio.write_dataframe(
             gpd.GeoDataFrame(review, geometry=geometry, crs=WORK_CRS),
@@ -196,7 +197,12 @@ def write_review_layers(target, inputs, run):
     pyogrio.write_dataframe(audit, target, layer="AT_Class_Audit", driver=FILE_GDB)
     if len(run.candidates):
         candidates = run.candidates.astype(
-            {"source_class": "Int32", "tned_minmode": "Int32", "radius_ft": "float64"}
+            {
+                "at_id": "Int32",
+                "source_class": "Int32",
+                "tned_minmode": "Int32",
+                "radius_ft": "float64",
+            }
         )
         pyogrio.write_dataframe(
             candidates, target, layer="Match_Candidates", driver=FILE_GDB

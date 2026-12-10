@@ -27,7 +27,6 @@ from bike_net_matching import (
 
 WORK_CRS = CRS.from_epsg(2230)
 AT_FIELDS = [
-    "GlobalID",
     "ROADSEGID",
     "RD20FULL",
     "ABBikeClas",
@@ -36,7 +35,7 @@ AT_FIELDS = [
     "A",
     "B",
 ]
-TNED_FIELDS = ["HWYSegGUID", "NM", "FC", "MINMODE", "AN", "BN"]
+TNED_FIELDS = ["HWYCOV0_ID", "NM", "FC", "MINMODE", "AN", "BN"]
 HPMS_FIELDS = [
     "route_id",
     "route_name",
@@ -197,6 +196,16 @@ def check_key(values, label):
         raise ValueError(f"{label} must be populated and unique.")
 
 
+def integer_keys(values, label):
+    """Validate and normalize network keys read from a layer or CSV."""
+    try:
+        keys = values.astype("Int64")
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{label} must contain integer identifiers.") from exc
+    check_key(keys, label)
+    return keys
+
+
 def check_integer_codes(values, label):
     numeric = pd.to_numeric(values.dropna(), errors="coerce")
 
@@ -224,7 +233,7 @@ def load_inputs(settings):
     """Read TNED and spatially subset statewide HPMS to the buffered AT extent."""
     # Load and validate the AT network layer.
     at = read_network(settings["at"], AT_FIELDS)
-    check_key(at.GlobalID, "AT GlobalID")
+    at["ROADSEGID"] = integer_keys(at.ROADSEGID, "AT ROADSEGID")
     check_integer_codes(at.Func_Class, "AT Func_Class")
     if at.empty:
         raise ValueError("The AT layer contains no links.")
@@ -236,7 +245,6 @@ def load_inputs(settings):
 
     # Load and validate the TNED network layer.
     tned = read_network(settings["tned"], TNED_FIELDS)
-    check_key(tned.HWYSegGUID, "TNED HWYSegGUID")
     check_integer_codes(tned.FC, "TNED FC")
     check_integer_codes(tned.MINMODE, "TNED MINMODE")
     tned = tned.to_crs(WORK_CRS)
@@ -267,14 +275,17 @@ def load_inputs(settings):
     connector = at.Func_Class.eq(10) | at.ABBikeClas.eq(10) | at.BABikeClas.eq(10)
     at["exclusion"] = np.where(connector, "excluded_connector", "")
 
-    # Retain FC 12 geometry so a matched non-walk link remains unresolved
-    # and its covered intervals cannot be assigned through HPMS fallback.
+    # Transfer links can lack a key. Validate keys only on eligible roads.
+    # Retain FC 12 geometry so non-walk links keep their unresolved coverage.
     tned_eligible = tned.FC.isin(TNED_ROADS | {12})
+    tned_keys = integer_keys(
+        tned.loc[tned_eligible, "HWYCOV0_ID"], "Eligible TNED HWYCOV0_ID"
+    )
     eligible_tned = (
         tned.loc[tned_eligible]
         .rename(
             columns={
-                "HWYSegGUID": "source_id",
+                "HWYCOV0_ID": "source_id",
                 "NM": "name",
                 "FC": "source_class",
                 "MINMODE": "minmode",
@@ -283,6 +294,8 @@ def load_inputs(settings):
             }
         )
         .assign(
+            # Candidate tables share a text key column with HPMS route keys.
+            source_id=tned_keys.astype("string"),
             source="tned",
             route_id="",
             begin_poin=np.nan,
@@ -542,7 +555,7 @@ def apply_overrides(audit, path):
     if not required.issubset(overrides):
         raise ValueError(f"Override CSV requires {sorted(required)}.")
 
-    check_key(overrides.at_id, "Override at_id")
+    overrides["at_id"] = integer_keys(overrides.at_id, "Override at_id (ROADSEGID)")
     audit = audit.set_index("at_id", drop=False)
 
     for row in overrides.itertuples(index=False):
@@ -609,6 +622,7 @@ def run_updater(inputs, settings, *, limit=None, progress=None):
     for i, link in enumerate(at.itertuples()):
         length = float(lengths[i]) if valid[i] else 0.0
         old = int(link.Func_Class) if pd.notna(link.Func_Class) else None
+        at_id = int(link.ROADSEGID)
 
         if link.exclusion:
             match_status = link.exclusion
@@ -618,9 +632,9 @@ def run_updater(inputs, settings, *, limit=None, progress=None):
             match_status = "no_candidate"
 
         audit = dict(
-            at_id=link.GlobalID,
+            at_id=at_id,
             object_id=int(link.Index),
-            roadsegid=link.ROADSEGID,
+            roadsegid=at_id,
             street=link.RD20FULL,
             original_class=old,
             proposed_class=None,
@@ -718,11 +732,24 @@ def run_updater(inputs, settings, *, limit=None, progress=None):
 
     differences = pd.DataFrame()
     if settings["previous_audit_csv"] is not None and limit is None:
+        key_fields = {"at_id", "roadsegid"}
+        decision_fields = {"final_class", "assignment_status"}
+        fields = key_fields | decision_fields
         previous = pd.read_csv(
             settings["previous_audit_csv"],
-            usecols=["at_id", "final_class", "assignment_status"],
+            usecols=lambda field: field in fields,
+            dtype={"at_id": "string", "roadsegid": "string"},
         )
-        check_key(previous.at_id, "Previous audit at_id")
+        if not decision_fields.issubset(previous) or not key_fields.intersection(previous):
+            raise ValueError(
+                "Previous audit CSV requires final_class, assignment_status, "
+                "and a ROADSEGID column named at_id or roadsegid."
+            )
+        # Earlier audit CSVs recorded GlobalID as at_id and ROADSEGID separately.
+        previous["at_id"] = integer_keys(
+            previous.pop("roadsegid") if "roadsegid" in previous else previous.at_id,
+            "Previous audit ROADSEGID",
+        )
         differences = previous.merge(
             audit[["at_id", "final_class", "assignment_status"]],
             on="at_id",
