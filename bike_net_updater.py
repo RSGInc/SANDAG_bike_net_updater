@@ -460,12 +460,18 @@ def propose_link(line, tned, hpms, parts_tned, parts_hpms, settings, audit, cand
     if len(tned_positions) > 1 or len(np.unique(supplemental[supplemental >= 0])) > 1:
         flags.append("connected_chain")
 
-    if (
-        score is not None
-        and runner_up is not None
-        and score - runner_up <= settings["min_score_margin"]
-    ):
-        flags.append("ambiguous_match")
+    # A mixed-source match can have competing roads in either network.
+    for result in (primary, secondary):
+        if result is None:
+            continue
+        best, alternative = result[2:4]
+        if (
+            best is not None
+            and alternative is not None
+            and best - alternative <= settings["min_score_margin"]
+        ):
+            flags.append("ambiguous_match")
+            break
 
     if 0 < share < settings["high_match_share"]:
         flags.append("partial_coverage")
@@ -505,17 +511,17 @@ def propose_link(line, tned, hpms, parts_tned, parts_hpms, settings, audit, cand
                 raise ValueError(f"Crosswalk produced unsupported target {target}.")
 
             flags.extend(exposure_flags)
-            class_flags = bool(exposure_flags)
-
             if source == "hpms":
                 flags.append("hpms_fallback")
-                class_flags = True
+
+            # Retain fallback provenance on both routine and review assignments.
+            review_flags = set(flags) - {"mixed_source", "tned_unmatched", "hpms_fallback"}
 
             audit.update(
                 proposed_class=target,
                 final_class=target,
-                class_confidence="review" if class_flags else "mapped",
-                assignment_status="assigned_low_confidence" if flags else "assigned",
+                class_confidence="review" if exposure_flags else "mapped",
+                assignment_status="assigned_low_confidence" if review_flags else "assigned",
             )
 
         elif target is None and audit["match_status"] == "matched":
