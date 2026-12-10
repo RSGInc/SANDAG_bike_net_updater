@@ -18,7 +18,7 @@ try:
 except ImportError as exc:
     raise ImportError(
         "File geodatabase export requires working GDAL Python bindings. "
-        "See the notebook setup for the export extra and native GDAL installation."
+        "See the notebook setup for the export dependency group and native GDAL installation."
     ) from exc
 
 from bike_net_matching import TARGET_CLASSES

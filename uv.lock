@@ -41,7 +41,7 @@ dependencies = [
     { name = "shapely" },
 ]
 
-[package.optional-dependencies]
+[package.dev-dependencies]
 export = [
     { name = "gdal", version = "3.13.3", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'AMD64' or sys_platform != 'win32'" },
     { name = "gdal", version = "3.13.3", source = { url = "https://github.com/cgohlke/geospatial-wheels/releases/download/v2026.8.20/gdal-3.13.3-cp312-cp312-win_amd64.whl" }, marker = "platform_machine == 'AMD64' and sys_platform == 'win32'" },
@@ -49,8 +49,6 @@ export = [
 
 [package.metadata]
 requires-dist = [
-    { name = "gdal", marker = "platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'export'", url = "https://github.com/cgohlke/geospatial-wheels/releases/download/v2026.8.20/gdal-3.13.3-cp312-cp312-win_amd64.whl" },
-    { name = "gdal", marker = "(platform_machine != 'AMD64' and extra == 'export') or (sys_platform != 'win32' and extra == 'export')", specifier = "==3.13.3" },
     { name = "geopandas", specifier = "==1.1.4" },
     { name = "ipykernel", specifier = ">=7,<8" },
     { name = "numpy", specifier = "==2.4.6" },
@@ -60,7 +58,12 @@ requires-dist = [
     { name = "pyyaml", specifier = "==6.0.3" },
     { name = "shapely", specifier = "==2.1.2" },
 ]
-provides-extras = ["export"]
+
+[package.metadata.requires-dev]
+export = [
+    { name = "gdal", marker = "platform_machine != 'AMD64' or sys_platform != 'win32'", specifier = "==3.13.3" },
+    { name = "gdal", marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", url = "https://github.com/cgohlke/geospatial-wheels/releases/download/v2026.8.20/gdal-3.13.3-cp312-cp312-win_amd64.whl" },
+]
 
 [[package]]
 name = "certifi"
