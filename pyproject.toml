@@ -1,0 +1,25 @@
+[project]
+name = "bike-net-updater"
+version = "0.1.0"
+description = "Update functional classes in the SANDAG Active Transportation network."
+requires-python = "~=3.12.0"
+dependencies = [
+    "geopandas==1.1.4",
+    "ipykernel>=7,<8",
+    "numpy==2.4.6",
+    "pandas==3.0.6",
+    "pyogrio==0.13.0",
+    "pyproj==3.8.0",
+    "pyyaml==6.0.3",
+    "shapely==2.1.2",
+]
+
+[project.optional-dependencies]
+export = [
+    # Use a prebuilt wheel on Windows x86-64 and native GDAL elsewhere.
+    "gdal @ https://github.com/cgohlke/geospatial-wheels/releases/download/v2026.8.20/gdal-3.13.3-cp312-cp312-win_amd64.whl#sha256=cedfaf6016d981926dc05fcc78dc9586fc2c293859be5109faac52446aa8964e ; sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "gdal==3.13.3 ; sys_platform != 'win32' or platform_machine != 'AMD64'",
+]
+
+[tool.uv]
+package = false

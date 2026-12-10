@@ -1,0 +1,62 @@
+# Inputs. Relative paths are resolved from this file's directory.
+at:
+  path: input/20261208EMMEOutputs.gdb
+  layer: SANDAG_Bike_Net
+tned:
+  path: input/20261208EMMEOutputs.gdb
+  layer: TNED_HwyNet
+hpms:
+  path: input/HPMS_2025/HPMS_FULL_CA_2025.shp
+
+
+# Allow HPMS to cover portions of an AT link without a TNED match.
+hpms_fallback: true
+
+# Roadway search radii in increasing order, in US survey feet. Start with the first
+# radius and widen only if the match covers less than high_match_share of the
+# length being searched. A single-item list uses one search radius.
+traveled_search_ft: [18, 35]
+
+# Geometry and match quality. Distance settings use US survey feet.
+sample_spacing_ft: 20   # Maximum length of each interval sampled along the AT link.
+max_angle_degrees: 30   # Maximum local difference in line orientation.
+min_candidate_ft: 20    # Minimum candidate coverage, capped at 60% of the AT link length.
+min_match_share: 0.45   # Minimum share of the whole AT link required for a match.
+high_match_share: 0.8   # Stops search expansion and flags lower overall coverage for review.
+min_score_margin: 0.08  # Flag close matches when the lead over the next score is this small or smaller.
+
+# A chain lets one AT link match multiple connected roadway records.
+chain_endpoint_ft: 12  # Maximum endpoint gap for a chain. Also used to check HPMS gap fills.
+max_chain_links: 4     # Maximum number of source links in a candidate chain.
+
+# A class must meet both thresholds to qualify for the highest-exposure selection.
+min_exposure_ft: 40     # Minimum covered length for the class, in US survey feet.
+min_exposure_share: 0.15  # Minimum covered share of the whole AT link.
+
+# Keys are source functional class codes. Higher ranks take priority among qualifying classes.
+tned_exposure_rank:
+  1: 8
+  2: 6
+  3: 5
+  4: 4
+  5: 3
+  6: 2
+  7: 1
+  8: 7
+  9: 7
+  12: 0
+hpms_exposure_rank:
+  1: 8
+  2: 7
+  3: 6
+  4: 5
+  5: 4
+  6: 3
+  7: 1
+
+# Optional inputs for review. Use null to skip either input.
+overrides_csv: null       # CSV of reviewer-approved class overrides.
+previous_audit_csv: null  # Audit CSV from an earlier run for comparing decisions.
+
+# Each export writes a new run folder under this path.
+output_root: output
